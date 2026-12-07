@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACO-WarehouseBot - Interactive Route Planning Demo</title>
+<style>
+  :root {
+    --bg: #F4F7F8; --card: #FFFFFF; --ink: #18323A; --muted: #5A6B72;
+    --accent: #0F6E7A; --accent-soft: #E3F1F2; --hot: #E45756;
+    --line: #DCE4E7; --green: #2E9E6B;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { background:linear-gradient(100deg,#0F6E7A,#15525C); color:white; padding:22px 32px 26px; }
+  header h1 { margin:0 0 6px; font-size:26px; letter-spacing:.2px; }
+  header p { margin:0; opacity:.85; font-size:14px; }
+  .wrap { max-width:1420px; margin:0 auto; padding:22px; display:grid;
+    grid-template-columns:250px minmax(0,1fr) 270px; gap:18px; align-items:start; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+    padding:18px; box-shadow:0 2px 10px rgba(24,50,58,.05); }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:1px;
+    color:var(--muted); margin:0 0 14px; }
+  label { display:block; font-size:12.5px; color:var(--muted); margin:12px 0 4px; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  select { width:100%; padding:7px; border:1px solid var(--line); border-radius:7px;
+    background:white; color:var(--ink); font-size:13px; }
+  .row { display:flex; justify-content:space-between; font-size:12px; color:var(--ink); }
+  button { width:100%; border:0; border-radius:8px; padding:11px; font-size:13px;
+    font-weight:700; cursor:pointer; margin-top:12px; }
+  .primary { background:var(--accent); color:white; }
+  .primary:hover { background:#0b5a64; }
+  .ghost { background:var(--accent-soft); color:var(--accent); }
+  canvas { width:100%; display:block; }
+  #floor { border-radius:9px; background:#FBFCFC; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+  .stat { background:var(--accent-soft); border-radius:9px; padding:11px; }
+  .stat b { display:block; font-size:20px; color:var(--accent); }
+  .stat span { font-size:11px; color:var(--muted); }
+  .stat.hot { background:#FDECEC; }
+  .stat.hot b { color:var(--hot); }
+  .note { font-size:12px; line-height:1.55; color:var(--muted); margin-top:14px; }
+  .eq { background:#F3F6F7; border-left:3px solid var(--accent); padding:9px 11px;
+    font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11.5px; color:var(--ink);
+    border-radius:0 6px 6px 0; margin:10px 0; }
+  footer { max-width:1420px; margin:0 auto; padding:0 22px 28px; font-size:12px; color:var(--muted); }
+  a { color:var(--accent); }
+  @media (max-width:1050px) { .wrap { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>ACO-WarehouseBot &nbsp;·&nbsp; Interactive Route Planning Demo</h1>
+  <p>Swarm Intelligence (Tutorial 5) applied to autonomous AGV order picking &mdash; watch pheromone-guided agents converge on a shorter closed tour.</p>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <h2>Experiment setup</h2>
+    <label for="order">Order size</label>
+    <select id="order">
+      <option value="small">Small - 10 picks</option>
+      <option value="medium" selected>Medium - 20 picks</option>
+      <option value="large">Large - 30 picks</option>
+    </select>
+
+    <label for="ants">Ants per iteration <span id="antsV" class="row" style="display:inline"></span></label>
+    <input id="ants" type="range" min="5" max="30" step="5" value="20">
+    <label for="iters">Iterations <span id="itersV" class="row" style="display:inline"></span></label>
+    <input id="iters" type="range" min="10" max="150" step="10" value="100">
+    <label for="alpha">Pheromone weight &alpha; <span id="alphaV" class="row" style="display:inline"></span></label>
+    <input id="alpha" type="range" min="0" max="3" step="0.1" value="1">
+    <label for="beta">Distance weight &beta; <span id="betaV" class="row" style="display:inline"></span></label>
+    <input id="beta" type="range" min="1" max="8" step="0.5" value="5">
+    <label for="rho">Evaporation &rho; <span id="rhoV" class="row" style="display:inline"></span></label>
+    <input id="rho" type="range" min="0.1" max="0.9" step="0.1" value="0.5">
+    <label for="speed">Playback speed <span id="speedV" class="row" style="display:inline"></span></label>
+    <input id="speed" type="range" min="1" max="10" step="1" value="5">
+    <label style="margin-top:14px"><input type="checkbox" id="opt2"> Enable 2-opt refinement</label>
+    <label><input type="checkbox" id="showPher" checked> Show pheromone trails</label>
+    <button class="primary" id="start">Start / Resume</button>
+    <button class="ghost" id="pause">Pause</button>
+    <button class="ghost" id="reset">Reset</button>
+  </div>
+
+  <div class="card">
+    <h2>Warehouse floor &amp; best route</h2>
+    <canvas id="floor" width="900" height="560"></canvas>
+    <div class="note">Light boxes = shelves &nbsp;·&nbsp; blue dots = pick locations &nbsp;·&nbsp; red square = depot &nbsp;·&nbsp; teal line = best closed aisle tour &nbsp;·&nbsp; faint gold lines = pheromone trails.</div>
+  </div>
+
+  <div class="card">
+    <h2>Live results</h2>
+    <div class="stats">
+      <div class="stat"><b id="best">--</b><span>Best tour (m)</span></div>
+      <div class="stat hot"><b id="iter">0</b><span>Iteration</span></div>
+      <div class="stat"><b id="evals">0</b><span>Tours evaluated</span></div>
+      <div class="stat"><b id="nn">--</b><span>Nearest neighbour (m)</span></div>
+      <div class="stat"><b id="gainNN">0%</b><span>vs. nearest neighbour</span></div>
+      <div class="stat"><b id="gain">0%</b><span>vs. random start</span></div>
+    </div>
+    <h2>Convergence</h2>
+    <canvas id="chart" width="480" height="230"></canvas>
+    <div class="eq">p(next = j) &prop; &tau;<sub>ij</sub><sup>&alpha;</sup> &middot; (1 / d<sub>ij</sub>)<sup>&beta;</sup></div>
+    <div class="eq">&tau;<sub>ij</sub> &larr; (1-&rho;)&tau;<sub>ij</sub> + &Sigma; Q / L<sub>k</sub></div>
+    <div class="note">Higher &beta; makes agents greedy on nearby shelves; higher &rho; forgets old trails faster. Try &beta; = 1 versus 7 and watch convergence change.</div>
+  </div>
+</div>
+
+<footer>
+  Code: <a href="aco_core.py">aco_core.py</a> &nbsp;·&nbsp; Experiments: <a href="run_experiments.py">run_experiments.py</a> &nbsp;·&nbsp; Data: <a href="results.json">results.json</a>
+  &nbsp;·&nbsp; <a href="https://github.com/liii-beef/ACO-WarehouseBot">GitHub repository</a>
+  &nbsp;·&nbsp; <a href="https://github.com/liii-beef/ACO-WarehouseBot/raw/main/ACO_WarehouseBot_CityUHK.pptx">Report PPT</a>
+  &nbsp;·&nbsp; Demo video: see final slide of the report
+  <br>Adapted from Tutorial 5 (Swarm Intelligence) with baselines from Tutorials 3 and 4.
+</footer>
+
+<script>
+const LAYOUTS = {
+  small: [[2,2],[58,40],[38,33],[18,40],[28,26],[38,19],[8,12],[28,19],[58,26],[58,5],[38,26]],
+  medium: [[2,2],[58,40],[38,33],[18,40],[28,26],[38,19],[8,12],[28,19],[58,26],[58,5],[38,26],[48,5],[28,12],[28,5],[18,19],[68,5],[8,5],[18,33],[48,26],[18,26],[18,5]],
+  large: [[2,2],[58,40],[38,33],[18,40],[28,26],[38,19],[8,12],[28,19],[58,26],[58,5],[38,26],[48,5],[28,12],[28,5],[18,19],[68,5],[8,5],[18,33],[48,26],[18,26],[18,5],[68,12],[8,33],[28,40],[38,12],[58,12],[58,19],[68,19],[48,19],[8,26],[38,40]]
+};
+const $ = id => document.getElementById(id);
+const floor = $('floor'), ctx = floor.getContext('2d');
+const chart = $('chart'), cctx = chart.getContext('2d');
+let state = null, timer = null, history = [], randomBaseline = 0, nnBaseline = 0;
+
+function dist(a,b){ return Math.abs(a[0]-b[0]) + Math.abs(a[1]-b[1]); }
+function length(path,D){ let s=0; for(let i=0;i<path.length;i++) s += D[path[i]][path[(i+1)%path.length]]; return s; }
+function nearestNeighbour(D){
+  const n=D.length, p=[0], left=new Set(Array.from({length:n-1},(_,i)=>i+1));
+  while(left.size){
+    const cur=p[p.length-1];
+    let best=-1, bd=Infinity;
+    for(const j of left){ if(D[cur][j]<bd){ bd=D[cur][j]; best=j; } }
+    p.push(best); left.delete(best);
+  }
+  return length(p,D);
+}
+function twoOpt(p,D){
+  p = p.slice();
+  for(let pass=0; pass<30; pass++){
+    let changed = false;
+    for(let i=1;i<p.length-1;i++) for(let j=i+1;j<p.length;j++){
+      const a=p[i-1], b=p[i], c=p[j], d=p[(j+1)%p.length];
+      if(D[a][c]+D[b][d] < D[a][b]+D[c][d]-1e-9){
+        const seg = p.slice(i,j+1).reverse(); p.splice(i,seg.length,...seg); changed=true;
+      }
+    }
+    if(!changed) break;
+  }
+  return p;
+}
+function pickWeighted(items, weights){
+  const total = weights.reduce((a,b)=>a+b,0);
+  if(!(total>0) || !isFinite(total)) return items[Math.floor(Math.random()*items.length)];
+  let r = Math.random()*total;
+  for(let k=0;k<items.length;k++){ r -= weights[k]; if(r<=0) return items[k]; }
+  return items[items.length-1];
+}
+function reset(){
+  stop();
+  const coords = LAYOUTS[$('order').value];
+  const n = coords.length;
+  const D = Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>dist(coords[i],coords[j])));
+  const ph = Array.from({length:n},()=>new Array(n).fill(0.1));
+  state = { coords, D, ph, n, iter:0, evals:0, best:Infinity, bestPath:null };
+  history = [];
+  randomBaseline = 0;
+  nnBaseline = nearestNeighbour(D);
+  for(let t=0;t<20;t++){
+    const p = [0]; const rest = Array.from({length:n-1},(_,i)=>i+1);
+    while(rest.length){ p.push(rest.splice(Math.floor(Math.random()*rest.length),1)[0]); }
+    randomBaseline += length(p,D);
+  }
+  randomBaseline /= 20;
+  paint();
+}
+function step(){
+  if(!state) return;
+  const {D,ph,n} = state;
+  const ants = +$('ants').value, alpha = +$('alpha').value, beta = +$('beta').value;
+  const rho = +$('rho').value, use2 = $('opt2').checked;
+  const tours = [];
+  for(let a=0;a<ants;a++){
+    const p=[0], left = new Set(Array.from({length:n-1},(_,i)=>i+1));
+    while(left.size){
+      const cur = p[p.length-1], cand = [...left];
+      const w = cand.map(j => Math.pow(Math.max(ph[cur][j],1e-12),alpha) *
+                              Math.pow(1/Math.max(D[cur][j],1e-12),beta));
+      const next = pickWeighted(cand,w);
+      p.push(next); left.delete(next);
+    }
+    const path = use2 ? twoOpt(p,D) : p;
+    const L = length(path,D);
+    tours.push([path,L]); state.evals++;
+    if(L < state.best){ state.best=L; state.bestPath=path.slice(); }
+  }
+  for(let i=0;i<n;i++) for(let j=0;j<n;j++) ph[i][j] *= (1-rho);
+  for(const [path,L] of tours){
+    const dep = 100/Math.max(L,1e-9);
+    for(let i=0;i<n;i++){
+      const a=path[i], b=path[(i+1)%n]; ph[a][b]+=dep; ph[b][a]+=dep;
+    }
+  }
+  state.iter++;
+  history.push(state.best);
+  paint();
+  if(state.iter >= +$('iters').value) stop();
+}
+function paint(){
+  if(!state) return;
+  const W=floor.width,H=floor.height, pad=46;
+  const sx = v => pad + v/72 * (W-2*pad);
+  const sy = v => H-pad - v/44 * (H-2*pad);
+  // AGV travels along aisles: horizontal leg first, then vertical leg.
+  const strokeOrth = (nodes, color, width, alpha) => {
+    if(nodes.length<2) return;
+    ctx.save();
+    ctx.globalAlpha=alpha; ctx.strokeStyle=color; ctx.lineWidth=width;
+    ctx.lineJoin='round'; ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(sx(nodes[0][0]), sy(nodes[0][1]));
+    for(let k=1;k<nodes.length;k++){
+      const p0=nodes[k-1], p1=nodes[k];
+      ctx.lineTo(sx(p1[0]), sy(p0[1]));
+      ctx.lineTo(sx(p1[0]), sy(p1[1]));
+    }
+    ctx.stroke(); ctx.restore();
+  };
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#FBFCFC'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#EAF0F1'; ctx.lineWidth=1;
+  for(let x=0;x<=70;x+=10){ ctx.beginPath();ctx.moveTo(sx(x),sy(0));ctx.lineTo(sx(x),sy(44));ctx.stroke(); }
+  for(let y=0;y<=40;y+=10){ ctx.beginPath();ctx.moveTo(sx(0),sy(y));ctx.lineTo(sx(72),sy(y));ctx.stroke(); }
+  for(let i=1;i<state.n;i++){
+    const c=state.coords[i];
+    ctx.fillStyle='#E9EFF1'; ctx.strokeStyle='#C6D2D7'; ctx.lineWidth=1;
+    ctx.fillRect(sx(c[0])-9,sy(c[1])-6,18,12);
+    ctx.strokeRect(sx(c[0])-9,sy(c[1])-6,18,12);
+  }
+  if($('showPher').checked){
+    const flat = state.ph.flat(); const mx=Math.max(...flat);
+    for(let i=0;i<state.n;i++) for(let j=i+1;j<state.n;j++){
+      const v=state.ph[i][j]/mx;
+      if(v<0.12) continue;
+      strokeOrth([state.coords[i],state.coords[j]],'#E5A83B',1,Math.min(v*0.55,0.5));
+    }
+  }
+  if(state.bestPath){
+    const seq=state.bestPath.concat([state.bestPath[0]]).map(k=>state.coords[k]);
+    strokeOrth(seq,'#0F6E7A',2.6,1);
+  }
+  for(let i=1;i<state.n;i++){
+    ctx.beginPath();ctx.arc(sx(state.coords[i][0]),sy(state.coords[i][1]),4.5,0,7);
+    ctx.fillStyle='#3B6FB6';ctx.fill();
+    ctx.strokeStyle='white';ctx.lineWidth=1;ctx.stroke();
+  }
+  ctx.fillStyle='#E45756'; ctx.fillRect(sx(2)-7,sy(2)-7,14,14);
+  ctx.fillStyle='#18323A'; ctx.font='bold 12px sans-serif';
+  ctx.fillText('DEPOT',sx(2)+12,sy(2)+4);
+  $('best').textContent = isFinite(state.best)?Math.round(state.best):'--';
+  $('iter').textContent = state.iter;
+  $('evals').textContent = state.evals;
+  $('nn').textContent = Math.round(nnBaseline);
+  $('gainNN').textContent = isFinite(state.best)?Math.round((1-state.best/nnBaseline)*100)+'%':'0%';
+  $('gain').textContent = isFinite(state.best)?Math.round((1-state.best/randomBaseline)*100)+'%':'0%';
+  drawChart();
+}
+function drawChart(){
+  cctx.clearRect(0,0,chart.width,chart.height);
+  cctx.fillStyle='#FFFFFF';cctx.fillRect(0,0,chart.width,chart.height);
+  cctx.strokeStyle='#E6ECEE';cctx.lineWidth=1;
+  for(let k=1;k<4;k++){ cctx.beginPath();cctx.moveTo(0,k*chart.height/4);
+    cctx.lineTo(chart.width,k*chart.height/4);cctx.stroke(); }
+  if(!history.length) return;
+  const min=Math.min(...history,nnBaseline||Infinity);
+  const max=Math.max(...history,nnBaseline||0);
+  const yOf=v=>chart.height-14-(v-min)/Math.max(max-min,1)*(chart.height-28);
+  if(nnBaseline>0){
+    cctx.save(); cctx.setLineDash([5,4]); cctx.strokeStyle='#3B6FB6'; cctx.lineWidth=1.3;
+    cctx.beginPath(); cctx.moveTo(0,yOf(nnBaseline)); cctx.lineTo(chart.width,yOf(nnBaseline)); cctx.stroke(); cctx.restore();
+    cctx.fillStyle='#3B6FB6'; cctx.font='10px sans-serif';
+    cctx.fillText('NN '+Math.round(nnBaseline)+' m',chart.width-70,Math.max(11,yOf(nnBaseline)-4));
+  }
+  cctx.beginPath();
+  history.forEach((v,i)=>{
+    const x=i/Math.max(history.length-1,1)*chart.width;
+    const y=yOf(v);
+    i?cctx.lineTo(x,y):cctx.moveTo(x,y);
+  });
+  cctx.strokeStyle='#0F6E7A';cctx.lineWidth=2.4;cctx.stroke();
+  cctx.fillStyle='#5A6B72';cctx.font='11px sans-serif';
+  cctx.fillText(Math.round(max)+' m',6,14);
+  cctx.fillText(Math.round(min)+' m',6,chart.height-4);
+}
+function stop(){ if(timer){clearInterval(timer);timer=null;} }
+function play(){
+  if(!state) reset();
+  stop();
+  const delay = Math.max(25, 600/(+$('speed').value));
+  timer = setInterval(step, delay);
+}
+['ants','iters','alpha','beta','rho','speed'].forEach(id=>{
+  $(id+'V').textContent = $(id).value;
+  $(id).addEventListener('input',()=>{ $(id+'V').textContent=$(id).value; });
+});
+$('start').onclick=play;
+$('pause').onclick=stop;
+$('reset').onclick=reset;
+$('order').onchange=reset;
+reset();
+</script>
+</body>
+</html>

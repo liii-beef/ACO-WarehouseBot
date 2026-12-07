@@ -1,0 +1,10 @@
+{
+  "presenter": "Li Xintong (李昕彤)",
+  "course": "6145 · Applied Artificial Intelligence",
+  "youtube_url": "https://www.youtube.com/watch?v=REPLACE_WITH_YOUR_VIDEO_ID",
+  "github_repo": "https://github.com/liii-beef/ACO-WarehouseBot",
+  "demo_url": "https://liii-beef.github.io/ACO-WarehouseBot/demo.html",
+  "ppt_url": "https://github.com/liii-beef/ACO-WarehouseBot/raw/main/ACO_WarehouseBot_CityUHK.pptx",
+  "ppt_filename": "ACO_WarehouseBot_CityUHK.pptx",
+  "_instructions": "Replace youtube_url after upload, confirm the repo and Pages site are public, then run: python3 template_run/gen_slides.py && python3 template_run/postprocess.py && bash template_run/rebuild.sh"
+}
