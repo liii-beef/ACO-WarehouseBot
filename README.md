@@ -9,9 +9,10 @@ Author: **Li Xintong (李昕彤)**
 
 ## Quick Links
 
+- **5-Minute Demo Video (YouTube):** [Watch on YouTube](https://youtu.be/n3pywPakPuQ?si=53xme8FdmWHMF8up)
 - **Live Interactive Demo (GitHub Pages):** [Open demo.html](https://liii-beef.github.io/ACO-WarehouseBot/demo.html)
-- **Project Report (PPTX):** [ACO_WarehouseBot_CityUHK.pptx](https://github.com/liii-beef/ACO-WarehouseBot/raw/main/ACO_WarehouseBot_CityUHK.pptx)
-- **5-Minute Demo Video (YouTube):** [Watch on YouTube](https://www.youtube.com/watch?v=REPLACE_WITH_YOUR_VIDEO_ID) *(update after upload)*
+- **Source Code & Repository (GitHub):** [liii-beef/ACO-WarehouseBot](https://github.com/liii-beef/ACO-WarehouseBot)
+- **Project Report (PPTX):** [ACO_WarehouseBot_CityUHK.pptx](https://github.com/liii-beef/ACO-WarehouseBot/blob/main/ACO_WarehouseBot_CityUHK.pptx)
 
 ---
 
